@@ -1,0 +1,384 @@
+#! /usr/bin/env ruby
+
+# Get the directory of this file, but follow any symlinks,
+# this is for the "require 'arraydiff'"
+
+PROGNAME = file = __FILE__
+while File.symlink?(file)
+  file = File.readlink(file)
+end
+dir = File.dirname(file)
+if (!$LOAD_PATH.include?(dir)) then $LOAD_PATH.unshift(dir) end
+
+require 'csv'
+require 'arraydiff'
+
+class CsvDiff
+  attr_accessor :left, :right, :titles
+  attr_accessor :colnames, :old_cols, :new_cols, :num_same_cols
+  attr_accessor :displayfields1, :displayfields2
+  attr_accessor :ad
+ 
+  def deleted(range)
+    puts "deleted: #{range}"  if $debug
+    range.each { |i|
+      puts "Deleted line line #{i+2}: #{values(@left[i],@displayfields1)}"
+    }
+  end
+
+  def added(range)
+    puts "added: #{range}"  if $debug
+    range.each { |i|
+      puts "New line #{i}: #{values(@right[i], @displayfields2)}"
+    }
+  end
+
+  def same(lrange, rrange)
+    puts "lrange: #{lrange}  rrange: #{rrange}"  if $debug
+    puts "old_cols: #{@old_cols}" if $debug
+    puts "new_cols: #{@new_cols}" if $debug
+    lx = lrange.min - 1
+    rx = rrange.min - 1
+    (0...lrange.size).each { |i|
+      lx += 1
+      rx += 1
+      line_1 = @left[lx]
+      line_2 = @right[rx]
+      
+      if line_1 != line_2
+        first_change = true
+        (0...@num_same_cols).each { |i|
+          j = @old_cols[i]
+          k = @new_cols[i]
+          if (a = line_1[j]) != (b = line_2[k] )
+            old_line_num = 2+lx
+            new_line_num = 2+rx
+            if first_change
+              if lx == rx
+                puts "Changes for row #{old_line_num}:  #{values(line_1, @displayfields1)}"
+              else
+                puts "Changes for old row #{old_line_num},  new row #{new_line_num}:  #{values(line_2, @displayfields2)}:"
+              end
+              first_change = false
+            end
+            old_cell = "#{@colnames[j]}#{old_line_num}"
+            new_cell = "#{@colnames[k]}#{new_line_num}"
+            if (cell = old_cell) != new_cell
+              cell = "#{old_cell}/#{new_cell}"
+            end
+            puts "%8s    %#{@title_max_length}s: %s -> %s" % [cell, @titles[k], a, b]
+          end
+        }
+        # if there were any changes put a newline
+        if (!first_change)
+          puts ""
+        end
+      end
+    }
+  end
+
+  def compare
+    @ad.matches.each { |m|
+      ra, rb = m
+      if ra.size == rb.size
+        same(ra, rb)
+      elsif rb.size == 0
+        deleted(ra)
+      else
+        added(rb)
+      end
+    }
+  end
+
+end
+
+def usage()
+  puts "Usage: #{PROGNAME} [options] file1 file2"
+  puts "Options:"
+      puts "-fs1 char   -- field separator for file 1"
+      puts "-fs2 char   -- field separator for file 2"
+      puts "-fs char    -- field separator for both files"
+      puts "-kf fields  -- key field(s) for differences (default 1)"
+      puts "-df fields  -- display field(s) for differences (default 1)"
+      puts "-f fields   -- same as -kf fields -df fields"
+      puts "-t title1 title2    -- rename title1 to title2 (headings, first row)
+\t\tThis option may be given more than once for different fields' titles"
+      puts "-debug      -- enable debug output"
+      puts "-h          -- show help"
+      puts "For the -kf, -df and -f options, fields may be a list of comma separated numbers.
+e.g.  -f 3,2     The default is -f 1
+If the field numbers differ between the two files, separate by a slash.
+Examples -f 1/2   or  -f 1,2/2,3"                                               
+      exit(0)
+end
+
+def error(msg, say_type_h=false)
+  STDERR.puts msg
+  if say_type_h
+    STDERR.puts "type #{PROGNAME} -h for help"
+  end
+  exit(1)
+end
+
+def guess_field_separator(file)
+  begin
+    line = File.open(file, &:readline).strip
+  rescue
+    error("could not open #{file}")
+  end
+  i = line.index(/[,;	]/)
+  if (i)
+    return line[i]
+  else
+    STDERR.puts "Could not guess field separator for #{file}.\nFirst line is: #{line}"
+    exit 2
+  end
+  fieldsep
+end
+
+# fs is used to allow things like -fs1 '\t' to return a tab character
+def fs(str)
+  case str
+  when '\t'
+    return "\t"
+  when '\b'
+    return " "
+  when '\n'
+    return "\n"
+  else
+    return str
+  end
+end
+
+# Get the value(s) for 1 or more fields of x, separated by a space.
+def values(x, fields, sep=' ')
+  x.values_at(*fields).join(sep)
+end
+
+# Convert strings such as "1" or "2, 3" into an array of numbers,
+# one less than the original as fields are zero based internally.
+# (These are for the keyfield and display field indices.)
+# If two are given, separated by '/', return both;
+# if only one is given (no '/') return two copies of it.
+# e.g make_indices("4, 5") -> [ [3, 4], [3, 4] ]
+# make_indices("1,2/ 2,3") -> [ [0, 1], [1, 2] ]
+def make_indices(str)
+  # str.split(/, */).map{ |a| a.to_i - 1 }
+  str = str.gsub(/\s+/, "")  # remove whitespace
+  result = []
+  x = str.split("/")
+  if x.length == 1
+    x  << x[0]
+  end
+  x.map { |y|
+    temp = y.split(",").map{ |a| a.to_i - 1 }
+    result << temp
+  }
+  if (result[0].length != result[1].length)
+    error("Invalid option string #{str}\nMust have same number of indices either sides of the '/'", true)
+  end
+  result
+end
+
+
+$debug = false
+csv = CsvDiff.new
+
+# Renames is used to map changes in headings (columns of the first row)
+# from one file to the other.  This is when a column has been renamed.
+renames = {}
+
+fieldsep1 = fieldsep2 = nil;   # field separators for the 2 csv files
+
+# We try and identify common lines by looking at the key field.
+# It defaults to 1 and can be overridden by e.g. -kf 2 for the second field.
+# But internally fields are numbered from 0.
+keyfields1 = keyfields2 = [0]
+# The display field is what is used when showing changed/removed/deleted lines.
+csv.displayfields1 = csv.displayfields2 = [0]
+
+while ARGV.length > 0
+  if ARGV[0].match("^-")
+    option = ARGV.shift
+    case option
+    when /-h/
+      usage()
+    when /-fs1$/
+      fieldsep1 = ARGV.shift
+    when /-fs2$/
+      fieldsep2 = ARGV.shift
+    when /-fs$/
+      fieldsep1 = fieldsep2 = ARGV.shift
+    when /-df$/
+      (csv.displayfields1, csv.displayfields2) = make_indices(ARGV.shift)
+      STDERR.puts("displayfields set to #{csv.displayfields1} and #{csv.displayfields2}") if $debug
+    when /-kf$/
+      (keyfields1, keyfields2) = make_indices(ARGV.shift)
+      STDERR.puts("keyfields1 set to #{keyfields1} keyfields2 set to #{keyfields2}") if $debug
+    when /-f$/
+      (keyfields1, keyfields2) = make_indices(ARGV.shift)
+      (csv.displayfields1, csv.displayfields2) = [keyfields1, keyfields2]
+      STDERR.puts("keyfields1 set to #{keyfields1} keyfields2 set to #{keyfields2}") if $debug
+      STDERR.puts("displayfields set to #{csv.displayfields1} and #{csv.displayfields2}") if $debug
+    when /-debug/
+      $debug = true
+    when /-t$/
+      title1 = ARGV.shift
+      title2 = ARGV.shift
+      if title2.nil?
+        throw "insufficient args for -t option"
+      end
+      renames[title1] = title2
+   else
+     error("Unknown option: #{option}", true);
+    end      
+  else
+    break
+  end
+end
+
+
+error("Expected 2 args, found #{ARGV.length}", true) unless ARGV.length == 2
+
+file_1 = ARGV.shift
+file_2 = ARGV.shift
+
+puts "Comparing #{file_1} and #{file_2}" if $debug
+
+# If fieldsep1 or fieldsep2 are not given then try and guess them.
+if (!fieldsep1) then
+  fieldsep1 = fs(guess_field_separator(file_1))
+  STDERR.puts "File 1 field separator is '#{fieldsep1}'" if $debug
+end
+if (!fieldsep2)  then
+  fieldsep2 = fs(guess_field_separator(file_2))
+  STDERR.puts "File 2 field separator is '#{fieldsep2}'" if $debug
+end
+
+csv.left = CSV.read(file_1, :encoding=>'ISO-8859-1', col_sep: fieldsep1)
+csv.right = CSV.read(file_2, :encoding=>'ISO-8859-1', col_sep: fieldsep2)
+
+if csv.left.length != csv.right.length
+  puts "Different # rows:  #{csv.left.length} #{csv.right.length}"
+end
+
+# For comparison, replace null (empty cell) with blank and newlines with blanks.
+csv.left.map! { |line|
+  line.map! { |x|  x || "" }
+}
+csv.right.map! { |line|
+  line.map! { |x|  x || "" }
+}
+
+csv.left.map! { |line|
+  line.map! { |x|  x.gsub("\n", " ") }
+}
+csv.right.map! { |line|
+  line.map! { |x|  x.gsub("\n", " ") }
+}
+
+
+titles_1 = csv.left.shift
+titles_2 = csv.right.shift
+
+titles = titles_2
+
+if renames.length > 0
+  puts "before: titles_1 = #{titles_1}" if $debug
+  renames.each { |key, value| 
+    if repl = titles_1.index(key)
+      puts "Changing titles_1[#{repl}] from #{titles_1[repl]} to #{value}" if $debug
+      titles_1[repl] = value
+    end
+  }
+  puts "after:  titles_1 = #{titles_1}" if $debug
+  puts "before: titles_2 = #{titles_2}" if $debug
+  renames.each { |key, value| 
+    if repl = titles_2.index(key)
+      puts "Changing titles_2[#{repl}] from #{titles_2[repl]} to #{value}" if $debug
+      titles_2[repl] = value
+    end
+  }
+  puts "after:  titles_2 = #{titles_2}" if $debug
+end
+
+len = titles_1.length
+if titles_2.length > len
+  len = titles_2.length
+end
+csv.colnames = Array.new(len)
+c = 'A'
+# Without the .dup it fails after 'Z'  (ruby bug?)
+(0...len).each { |i| csv.colnames[i] = c.dup; c.succ! }
+
+if titles_1 != titles_2
+  # Look for common titles (in case they are in different columns)
+  temp = titles_2.dup
+  csv.old_cols = []
+  csv.new_cols = []
+  deleted_cols = []
+  added_cols = []
+  next_j = 0
+  ( 0 ... titles_1.length ).each { |i|
+    t = titles_1[i]
+    if temp[next_j] == t then
+      j = next_j
+    else
+      j = temp.index(t)
+    end
+    if j then
+      if titles[j] == ""
+        if i == j
+          titles[j] = "(Col #{csv.colnames[i]})"
+        else
+          titles[j] = "(Col #{csv.colnames[i]}/#{csv.colnames[j]})"
+        end
+      end
+      puts "i #{i} -> j #{j} (#{titles[j]})" if $debug
+      temp[j] = nil 
+      csv.old_cols << i
+      csv.new_cols << j
+      next_j = j + 1
+    else
+      puts "no match for #{i}  (#{t})" if $debug
+      deleted_cols << (titles_1[i] != "" ? titles_1[i] : "(Col #{csv.colnames[i]})")
+    end
+  }
+  (0...temp.length).each { |i|
+  if temp[i] == ""
+    temp[i] = "(Column #{csv.colnames[i]})"
+  end
+  }
+
+  added_cols = temp.select{ |i| i }
+  puts "Removed columns: #{deleted_cols}" if deleted_cols.length > 0
+  puts "Added columns:   #{added_cols}"   if added_cols.length > 0
+else
+  csv.old_cols = (0 ... titles_1.length ).to_a
+  csv.new_cols = csv.old_cols
+end
+puts "csv.old_cols: #{csv.old_cols}"  if $debug
+puts "csv.new_cols: #{csv.new_cols}"  if $debug
+csv.num_same_cols = csv.old_cols.length  
+
+csv.titles = titles
+
+lkeys = csv.left.map  { |row| values(row, keyfields1) }
+rkeys = csv.right.map { |row| values(row, keyfields2) }
+puts "lkeys: #{lkeys}" if $debug
+puts "rkeys: #{rkeys}" if $debug
+
+csv.ad = ArrayDiff.new(lkeys, rkeys)
+lx, rx = csv.ad.common_indices
+if lx.length == 0 then
+  error("No common indices found.\nSpecifying the -kf or -f option might help.", true)
+end
+x = csv.ad
+puts x.show("x.show:\n")  if $debug
+puts "Common indices are #{lx} and #{rx}"  if $debug
+puts "Matches:  #{x.show_matches()}"  if $debug
+puts "lx: #{lx}" if $debug
+puts "rx: #{rx}" if $debug
+
+csv.compare()
+return

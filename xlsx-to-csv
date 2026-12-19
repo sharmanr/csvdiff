@@ -1,0 +1,39 @@
+#! /bin/bash
+
+# Convert one or more .xlsx or .ods files to .csv files
+# The output file is in the same directory as the input file.
+
+# If SOFFICE is not set, set it (change this as needbe)
+: ${SOFFICE:=/Applications/LibreOffice.app/Contents/MacOS/soffice}
+
+err() { echo "$@" >& 1; exit 1; }
+ask() { read -p "$@" ans
+	if [ "$ans" == 'y' ] ; then
+	    echo ok
+	else\
+	    echo stopping
+	    exit 0
+	fi
+      }
+
+test $# -gt 0 || err "Syntax is $0 in_file..."
+
+# in case of multiple files in relative directories: 
+HERE=$PWD
+
+for IN in "$@"; do
+    cd $HERE
+    test -f "$IN" || err "Input file $1 does not exist"
+    
+    case $IN in
+	*.xlsx ) ;;
+	*.xls ) ;;
+	*.ods ) ;;
+	* ) echo "Input file should be an .xlsx .xls or .ods file"
+	    ask "ok to use $IN ?  y/n"
+    esac
+
+    cd $(dirname $IN)
+    $SOFFICE --convert-to csv "$IN"
+done
+

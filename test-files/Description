@@ -1,0 +1,48 @@
+file1	The original sample-simple.csv file from https://samplelib.com/sample-csv.html
+
+file2	Simple changes:  one row changed, one line added, one line changed
+Use
+	csvdiff file1.csv file2.csv
+or to use the first and last name as the display field
+	csvdiff -df 2,3 file1.csv file2.csv
+
+
+file3	Same as file1 except that the salary field was moved from column 7 (G) to 8 (h).   csvdiff should show no changes:
+	csvdiff file1.csv file3.csv
+(whereas diff file1.csv file3.csv would show many differences).
+
+file4	As file3 except first and last name columns switched, the email header renamed,
+	and a minor change to one email address
+Because of the header name change,  if called without the -t option csvdiff shows
+    % csvdiff file1.csv file4.csv 
+    Removed columns: ["email"]
+    Added columns:   ["email_adr"]
+    %
+Compare this to
+    % csvdiff -t email email_adr file1.csv file4.csv 
+    Changes for row 5:  4
+	  D5  email_adr: emma.martinez4@example.com -> emma4135@example.ca
+    % 
+
+
+file5	This is file1 except that file1's first column (the index) has been deleted(!),
+and there is one line removed, one added,  and one with a change.
+We cannot use the first field as an index.  The common fields (first and last name) are columns 2 and 3 in file 1 and 1 and 2 in file 2.
+So we use the option -f 2,3/1,2 to specify that
+the keyfield and display indices are 2 and 3 for the first file, and are 1 and 2 for the second file.
+
+    % csvdiff file1.csv file5.csv
+    Removed columns: ["id"]
+    No common indices found.
+    Specifying the -kf or -f option might help.
+    type /Users/richard/csvdiff/csvdiff -h for help
+    %
+    
+    % csvdiff  -f 2,3/1,2 file1.csv file5.csv
+    Removed columns: ["id"]
+    Deleted line line 4: Emma Moore
+    Changes for old row 5,  new row 4:  Emma Martinez:
+       E5/D4        age: 43 -> 44
+    New line 7: Henry Fortsmyth
+    %
+

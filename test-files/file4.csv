@@ -1,0 +1,11 @@
+id,last_name,first_name,email_adr,age,city,joined,salary
+1,Williams,Liam,liam.williams1@example.net,49,Riverside,2020-04-18,156973.24
+2,Williams,Jane,jane.williams2@example.com,71,Fairview,2024-01-27,50435.05
+3,Moore,Emma,emma.moore3@example.org,76,Fairview,2022-01-06,128705.61
+4,Martinez,Emma,emma4135@example.ca,43,Burlington,2016-01-05,106198.11
+5,Rodriguez,Benjamin,benjamin.rodriguez5@example.net,62,Manchester,2023-04-19,189641.05
+6,Williams,Amelia,amelia.williams6@mail.example,34,Manchester,2016-08-19,26628.09
+7,Jones,Mia,mia.jones7@mail.example,21,Ashland,2021-01-03,33038.53
+8,Lopez,Emma,emma.lopez8@mail.example,30,Greenville,2015-12-15,146867.05
+9,Lopez,Isabella,isabella.lopez9@example.net,29,Greenville,2015-01-27,175981.13
+10,Johnson,Amelia,amelia.johnson10@mail.example,54,Madison,2020-03-09,22669.84
