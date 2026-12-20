@@ -1,18 +1,14 @@
 # Introduction
 * File csvdiff is is a ruby script that uses arraydiff to compare two csv files.
 * File arraydiff.rb provide class ArrayDiff which compares two arrays.
-* File xlsx-to-csv is a shell script that can be used to convert .ods or .xlsx files to csv format. (It is not required by ssdiff.)
+* File xlsx-to-csv is a shell script that can be used to convert .ods or .xlsx files to csv format.
 * Directory test-files contains several test files; see the file Description that explains the usage of some of the options to csvdiff.
 ## Installation
 If required, adjust the first line of csvdiff to the location of ruby.
 
 As csvdiff needs to "find" arraydiff it adds the directory of the script to the load path.  So the simplest method is to put both csvdiff and arraydiff.rb in one directory on your path,  e.g. ~/bin.   An alternative is to put both files in a different directory, e.g. ~/lib, and a symlink to csvdiiff in a directory in your path.  Or, if you prefer to put the arraydiff in a different directory you can alter $LOAD_PATH in csvdiff to relect this.   Or of course you could replace the `require 'arraydiff'` line of csvdiff with the contents of arraydiff.rb itself if you have no other use for arraydiff.
 
-If Libreoffice is installed, ssdiff can be used to directly compare spreadsheet files,  converting .ods or .xlsx files to csv files in a temporary directory.
-
-To just convert .ods or .xlsx files the shell script xlsx-to-csv can be used to convert to .csv files in the current directory.
-
-Both ssdiff or xlsx-to-csv require that environent variable SOFFICE be set to the location of Libreoffice.
+If Libreoffice is installed, the shell script xlsx-to-csv can be used to convert .ods or .xlsx files  to .csv files in the current directory.  This requires that environent variable SOFFICE be set to the location of Libreoffice.
 ## csvdiff
 ### Usage
 ```
