@@ -1,7 +1,6 @@
 # Introduction
 * File csvdiff is is a ruby script that uses arraydiff to compare two csv files.
 * File arraydiff.rb provide class ArrayDiff which compares two arrays.
-* File ssdiff is a ruby script that compares two spreadsheet files.  Assuming libreoffice is installed, it converts from .ods or .xlsx files to .csv to a temporary directory, calls csvdiff, then removes the directory.
 * File xlsx-to-csv is a shell script that can be used to convert .ods or .xlsx files to csv format. (It is not required by ssdiff.)
 * Directory test-files contains several test files; see the file Description that explains the usage of some of the options to csvdiff.
 ## Installation
