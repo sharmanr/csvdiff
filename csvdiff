@@ -12,6 +12,7 @@ if (!$LOAD_PATH.include?(dir)) then $LOAD_PATH.unshift(dir) end
 
 require 'csv'
 require 'arraydiff'
+require 'tmpdir'
 
 class CsvDiff
   attr_accessor :left, :right, :titles
@@ -180,6 +181,47 @@ def make_indices(str)
   result
 end
 
+def with_files(file1, file2)
+  exts = [ ".ods", ".xlsx" , ".xls" ]
+  suffix1 = File.extname(file1)
+  suffix2 = File.extname(file2)
+  convert1 = exts.include?(suffix1)
+  convert2 = exts.include?(suffix2)
+  convert = convert1 || convert2
+  if convert
+    puts "need to convert" if $debug
+    file1 = File.absolute_path(file1)
+    file2 = File.absolute_path(file2)
+    soffice = ENV['SOFFICE']
+    if (!soffice)
+      soffice="soffice" # assume it is on the path
+    end
+    puts "soffice is #{soffice}" if $debug
+    Dir.mktmpdir { |dir|
+      puts "Temp directory is #{dir}" if $debug
+      Dir.chdir(dir) do
+        if convert1
+          system("#{soffice} --convert-to csv #{file1}") or error("could not convert #{file1}")
+          cfile = File.basename(file1, ".*") + ".csv"
+          File.rename(cfile, 'file1.csv')
+          file1 = File.absolute_path('file1.csv')
+        end
+        if convert2
+          system("#{soffice} --convert-to csv #{file2}") or error("could not convert #{file2}")
+          cfile = File.basename(file2, ".*") + ".csv"
+          File.rename(cfile, 'file2.csv')
+          file2 = File.absolute_path('file2.csv')
+        end
+        puts "filenames are\n\t#{file1}\n\t#{file2}" if $debug
+        yield(file1, file2)
+      end
+    }
+  else
+    puts "do not need to convert" if $debug
+    puts "filenames are #{file1} and #{file2}" if $debug
+    yield(file1, file2)
+  end
+end
 
 $debug = false
 csv = CsvDiff.new
@@ -245,18 +287,20 @@ file_2 = ARGV.shift
 
 puts "Comparing #{file_1} and #{file_2}" if $debug
 
-# If fieldsep1 or fieldsep2 are not given then try and guess them.
-if (!fieldsep1) then
-  fieldsep1 = fs(guess_field_separator(file_1))
-  STDERR.puts "File 1 field separator is '#{fieldsep1}'" if $debug
-end
-if (!fieldsep2)  then
-  fieldsep2 = fs(guess_field_separator(file_2))
-  STDERR.puts "File 2 field separator is '#{fieldsep2}'" if $debug
-end
+with_files(file_1, file_2) { |file_1, file_2|
+  # If fieldsep1 or fieldsep2 are not given then try and guess them.
+  if (!fieldsep1) then
+    fieldsep1 = fs(guess_field_separator(file_1))
+    STDERR.puts "File 1 field separator is '#{fieldsep1}'" if $debug
+  end
+  if (!fieldsep2)  then
+    fieldsep2 = fs(guess_field_separator(file_2))
+    STDERR.puts "File 2 field separator is '#{fieldsep2}'" if $debug
+  end
 
-csv.left = CSV.read(file_1, :encoding=>'ISO-8859-1', col_sep: fieldsep1)
-csv.right = CSV.read(file_2, :encoding=>'ISO-8859-1', col_sep: fieldsep2)
+  csv.left = CSV.read(file_1, :encoding=>'ISO-8859-1', col_sep: fieldsep1)
+  csv.right = CSV.read(file_2, :encoding=>'ISO-8859-1', col_sep: fieldsep2)
+}
 
 if csv.left.length != csv.right.length
   puts "Different # rows:  #{csv.left.length} #{csv.right.length}"
