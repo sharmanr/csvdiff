@@ -18,7 +18,7 @@ LIBS:	${BINDIR} ${RUBYDIR}
 
 install:  ${LIBS}
 	cp -p csvdiff ${RUBYDIR}
-	cp -p xlxs-to-csv ${BINDIR}
+	cp -p xlsx-to-csv ${BINDIR}
 	cp -p arraydiff.rb ${RUBYDIR}
 ifneq (${BINDIR},${RUBYDIR})
 	(cd ${BINDIR} ; ln -v -s ${RUBYDIR}/csvdiff .)
